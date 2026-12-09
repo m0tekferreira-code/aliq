@@ -15,16 +15,20 @@ const NAV = [
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
-  const [user, setUser] = useState<{ nome: string; razao_social: string; regime: string } | null>(null);
+  const [user, setUser] = useState<{ nome: string; razao_social: string | null; regime: string | null } | null>(null);
 
   useEffect(() => {
-    const raw = localStorage.getItem('aliq_user');
-    if (!raw) { router.replace('/entrar'); return; }
-    setUser(JSON.parse(raw));
+    fetch('/api/me')
+      .then(res => {
+        if (!res.ok) { router.replace('/entrar'); return null; }
+        return res.json();
+      })
+      .then(data => { if (data?.user) setUser(data.user); })
+      .catch(() => router.replace('/entrar'));
   }, [router]);
 
-  const handleLogout = () => {
-    localStorage.removeItem('aliq_user');
+  const handleLogout = async () => {
+    await fetch('/api/logout', { method: 'POST' }).catch(() => void 0);
     router.push('/');
   };
 

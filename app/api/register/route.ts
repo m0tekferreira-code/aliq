@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, queryOne } from '@/lib/db';
 import { dispatch } from '@/lib/webhooks';
 import { rateLimit, clientIp } from '@/lib/rate-limit';
+import { hashPassword, signSession, buildSessionCookie } from '@/lib/session';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const str = (v: unknown, max: number): string | null =>
@@ -18,45 +19,74 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => null);
-  if (!body?.email || !body?.nome) {
-    return NextResponse.json({ error: 'email e nome são obrigatórios' }, { status: 400 });
+
+  const email    = str(body?.email, 200)?.toLowerCase() ?? null;
+  const nome     = str(body?.nome, 200);
+  const password = typeof body?.senha === 'string' ? body.senha
+                 : typeof body?.password === 'string' ? body.password : '';
+  const cnpj     = str(body?.cnpj, 14)?.replace(/\D/g, '').slice(0, 14) ?? null;
+
+  if (!email || !EMAIL_RE.test(email)) {
+    return NextResponse.json({ error: 'E-mail inválido.' }, { status: 400 });
+  }
+  if (!nome) return NextResponse.json({ error: 'Nome é obrigatório.' }, { status: 400 });
+  if (password.length < 6) {
+    return NextResponse.json({ error: 'A senha deve ter pelo menos 6 caracteres.' }, { status: 400 });
+  }
+  if (!cnpj || cnpj.length !== 14) {
+    return NextResponse.json({ error: 'CNPJ inválido.' }, { status: 400 });
   }
 
-  const email = str(body.email, 200);
-  if (!email || !EMAIL_RE.test(email)) {
-    return NextResponse.json({ error: 'e-mail inválido' }, { status: 400 });
-  }
-  const nome          = str(body.nome, 200);
-  const cnpj          = str(body.cnpj, 14)?.replace(/\D/g, '').slice(0, 14) ?? null;
-  const razao_social  = str(body.razao_social, 300);
-  const nome_fantasia = str(body.nome_fantasia, 300);
-  const regime        = str(body.regime, 40);
-  const uf            = str(body.uf, 2);
-  const municipio     = str(body.municipio, 120);
-  const cnae          = str(body.cnae, 300);
+  const razao_social  = str(body?.razao_social, 300);
+  const nome_fantasia = str(body?.nome_fantasia, 300);
+  const regime        = str(body?.regime, 40);
+  const uf            = str(body?.uf, 2);
+  const municipio     = str(body?.municipio, 120);
+  const cnae          = str(body?.cnae, 300);
 
   try {
-    const rows = await query<{ id: string }>(
-      `INSERT INTO users (email, nome, cnpj, razao_social, nome_fantasia, regime, uf, municipio, cnae)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       ON CONFLICT (email) DO UPDATE
-         SET nome = EXCLUDED.nome, cnpj = EXCLUDED.cnpj,
-             razao_social = EXCLUDED.razao_social, nome_fantasia = EXCLUDED.nome_fantasia,
-             regime = EXCLUDED.regime, uf = EXCLUDED.uf,
-             municipio = EXCLUDED.municipio, cnae = EXCLUDED.cnae
+    // Email already registered?
+    const existing = await queryOne<{ id: string }>('SELECT id FROM app_users WHERE email = $1', [email]);
+    if (existing) {
+      return NextResponse.json({ error: 'Este e-mail já está cadastrado. Faça login.' }, { status: 409 });
+    }
+
+    // Upsert tenant by CNPJ (reuse if the company already exists → multi-user per tenant)
+    const tenant = await queryOne<{ id: string }>(
+      `INSERT INTO tenants (cnpj, razao_social, nome_fantasia, regime, uf, municipio, cnae)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (cnpj) DO UPDATE SET
+         razao_social = COALESCE(EXCLUDED.razao_social, tenants.razao_social),
+         nome_fantasia = COALESCE(EXCLUDED.nome_fantasia, tenants.nome_fantasia),
+         regime = COALESCE(EXCLUDED.regime, tenants.regime),
+         uf = COALESCE(EXCLUDED.uf, tenants.uf),
+         municipio = COALESCE(EXCLUDED.municipio, tenants.municipio),
+         cnae = COALESCE(EXCLUDED.cnae, tenants.cnae)
        RETURNING id`,
-      [email, nome, cnpj ?? null, razao_social ?? null, nome_fantasia ?? null,
-       regime ?? null, uf ?? null, municipio ?? null, cnae ?? null],
+      [cnpj, razao_social, nome_fantasia, regime, uf, municipio, cnae],
     );
+    const tenantId = tenant!.id;
 
-    const userId = rows[0]?.id;
+    // Create the user
+    const user = await queryOne<{ id: string }>(
+      `INSERT INTO app_users (tenant_id, email, nome, password_hash, role)
+       VALUES ($1, $2, $3, $4, 'owner')
+       RETURNING id`,
+      [tenantId, email, nome, hashPassword(password)],
+    );
+    const userId = user!.id;
 
-    // fire and forget
-    dispatch('user.registered', { id: userId, email, nome, cnpj, regime, uf }).catch(() => void 0);
+    // fire-and-forget webhook
+    dispatch('user.registered', { id: userId, tenant_id: tenantId, email, nome, cnpj, regime, uf })
+      .catch(() => void 0);
 
-    return NextResponse.json({ ok: true, id: userId });
+    const token = signSession({ uid: userId, tid: tenantId });
+    return NextResponse.json(
+      { ok: true, user: { nome, email, regime, uf } },
+      { headers: { 'Set-Cookie': buildSessionCookie(token) } },
+    );
   } catch (e) {
     console.error('[register]', e);
-    return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
+    return NextResponse.json({ error: 'Erro interno ao cadastrar.' }, { status: 500 });
   }
 }

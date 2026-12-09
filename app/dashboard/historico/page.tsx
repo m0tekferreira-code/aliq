@@ -18,20 +18,34 @@ const REGIME_LABELS: Record<string, string> = {
 export default function HistoricoPage() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
 
-  useEffect(() => {
-    const h = localStorage.getItem('aliq_history');
-    if (h) setHistory(JSON.parse(h));
-  }, []);
-
-  const handleDelete = (id: string) => {
-    const updated = history.filter(i => i.id !== id);
-    setHistory(updated);
-    localStorage.setItem('aliq_history', JSON.stringify(updated));
+  const load = () => {
+    fetch('/api/calculations')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (d?.calculations) {
+          setHistory(d.calculations.map((c: Record<string, unknown>) => ({
+            id: String(c.id),
+            date: String(c.created_at),
+            faturamento: Number(c.faturamento),
+            deltaPercent: Number(c.delta_percent),
+            deltaAbsolute: Number(c.delta_absolute),
+            regime: String(c.regime),
+          })));
+        }
+      })
+      .catch(() => void 0);
   };
 
-  const handleClear = () => {
+  useEffect(() => { load(); }, []);
+
+  const handleDelete = async (id: string) => {
+    setHistory(prev => prev.filter(i => i.id !== id));
+    await fetch(`/api/calculations/${id}`, { method: 'DELETE' }).catch(() => void 0);
+  };
+
+  const handleClear = async () => {
     setHistory([]);
-    localStorage.removeItem('aliq_history');
+    await fetch('/api/calculations', { method: 'DELETE' }).catch(() => void 0);
   };
 
   return (
@@ -117,7 +131,7 @@ export default function HistoricoPage() {
       )}
 
       <p className="text-xs mt-5 text-center" style={{ color: 'var(--color-subtle)' }}>
-        Simulações salvas apenas neste dispositivo.
+        Simulações salvas na sua conta — disponíveis em qualquer dispositivo.
       </p>
     </div>
   );

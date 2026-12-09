@@ -6,8 +6,9 @@ import { Building2, LogOut, User, MapPin, Briefcase, Hash } from 'lucide-react';
 import { formatCNPJ } from '@/lib/utils';
 
 interface AliqUser {
-  cnpj: string; nome: string; email: string; regime: string;
-  uf: string; municipio: string; cnae: string; razao_social: string; nome_fantasia: string | null;
+  cnpj: string; nome: string; email: string; regime: string | null;
+  uf: string | null; municipio: string | null; cnae: string | null;
+  razao_social: string | null; nome_fantasia: string | null;
 }
 
 const REGIME_LABELS: Record<string, string> = {
@@ -20,12 +21,14 @@ export default function PerfilPage() {
   const [user, setUser] = useState<AliqUser | null>(null);
 
   useEffect(() => {
-    const raw = localStorage.getItem('aliq_user');
-    if (raw) setUser(JSON.parse(raw));
+    fetch('/api/me')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.user) setUser(d.user); })
+      .catch(() => void 0);
   }, []);
 
-  const handleLogout = () => {
-    localStorage.removeItem('aliq_user');
+  const handleLogout = async () => {
+    await fetch('/api/logout', { method: 'POST' }).catch(() => void 0);
     router.push('/');
   };
 
@@ -66,7 +69,7 @@ export default function PerfilPage() {
             { icon: Hash, label: 'CNPJ', value: formatCNPJ(user.cnpj) },
             { icon: Building2, label: 'Razão social', value: user.razao_social },
             ...(user.nome_fantasia ? [{ icon: Building2, label: 'Nome fantasia', value: user.nome_fantasia }] : []),
-            { icon: Briefcase, label: 'Regime tributário', value: REGIME_LABELS[user.regime] ?? user.regime },
+            { icon: Briefcase, label: 'Regime tributário', value: REGIME_LABELS[user.regime ?? ''] ?? user.regime ?? '—' },
             { icon: MapPin, label: 'Localização', value: `${user.municipio} · ${user.uf}` },
             { icon: Briefcase, label: 'Atividade (CNAE)', value: user.cnae },
           ].map(({ icon: Icon, label, value }) => (

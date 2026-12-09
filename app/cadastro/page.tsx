@@ -51,25 +51,36 @@ function CadastroForm() {
     e.preventDefault();
     if (!company) return;
     if (senha.length < 6) { setError('A senha deve ter pelo menos 6 caracteres.'); return; }
-    const user = {
-      cnpj: cleanCNPJ(cnpj),
-      nome: nome || getDisplayName(company),
-      email,
-      regime: inferRegime(company),
-      uf: company.uf,
-      municipio: company.municipio,
-      cnae: company.cnae_fiscal_descricao,
-      razao_social: company.razao_social,
-      nome_fantasia: company.nome_fantasia,
-    };
-    localStorage.setItem('aliq_user', JSON.stringify(user));
-    // persist to server + fire webhooks (non-blocking)
-    fetch('/api/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(user),
-    }).catch(() => void 0);
-    router.push('/dashboard');
+    setLoading(true); setError('');
+    try {
+      const res = await fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cnpj: cleanCNPJ(cnpj),
+          nome: nome || getDisplayName(company),
+          email,
+          senha,
+          regime: inferRegime(company),
+          uf: company.uf,
+          municipio: company.municipio,
+          cnae: company.cnae_fiscal_descricao,
+          razao_social: company.razao_social,
+          nome_fantasia: company.nome_fantasia,
+        }),
+      });
+      if (res.ok) {
+        // session cookie set by the server — go straight to the dashboard
+        router.push('/dashboard');
+      } else {
+        const j = await res.json().catch(() => ({}));
+        setError(j.error ?? 'Erro ao criar conta.');
+        setLoading(false);
+      }
+    } catch {
+      setError('Falha de conexão. Tente novamente.');
+      setLoading(false);
+    }
   };
 
   return (
@@ -201,10 +212,12 @@ function CadastroForm() {
                 {error && <p className="text-xs mt-1.5" style={{ color: 'var(--color-danger)' }}>{error}</p>}
               </div>
 
-              <button type="submit"
-                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold transition-all hover:brightness-105 active:scale-[0.98]"
+              <button type="submit" disabled={loading}
+                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                 style={{ background: 'var(--color-cobalt)', color: 'white', fontFamily: 'var(--font-heading, sans-serif)' }}>
-                Criar conta e calcular <ArrowRight size={16} />
+                {loading
+                  ? <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Criando conta...</>
+                  : <>Criar conta e calcular <ArrowRight size={16} /></>}
               </button>
 
               <p className="text-xs text-center" style={{ color: 'var(--color-subtle)' }}>

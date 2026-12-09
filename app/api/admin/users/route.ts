@@ -7,10 +7,11 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
 
   const users = await query(
-    `SELECT id, email, nome, cnpj, razao_social, nome_fantasia, regime, uf, municipio, cnae,
-            created_at
-     FROM users
-     ORDER BY created_at DESC`,
+    `SELECT u.id, u.email, u.nome, u.role, u.created_at,
+            t.cnpj, t.razao_social, t.nome_fantasia, t.regime, t.uf, t.municipio, t.cnae
+     FROM app_users u
+     JOIN tenants t ON t.id = u.tenant_id
+     ORDER BY u.created_at DESC`,
   );
 
   return NextResponse.json({ users });

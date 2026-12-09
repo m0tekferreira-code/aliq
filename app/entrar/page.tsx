@@ -11,14 +11,28 @@ export default function EntrarPage() {
   const [senha, setSenha] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const raw = localStorage.getItem('aliq_user');
-    if (!raw) { setError('Nenhuma conta encontrada. Cadastre-se primeiro.'); return; }
-    const user = JSON.parse(raw);
-    if (user.email !== email) { setError('E-mail não encontrado.'); return; }
-    router.push('/dashboard');
+    setLoading(true); setError('');
+    try {
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, senha }),
+      });
+      if (res.ok) {
+        router.push('/dashboard');
+      } else {
+        const j = await res.json().catch(() => ({}));
+        setError(j.error ?? 'E-mail ou senha incorretos.');
+        setLoading(false);
+      }
+    } catch {
+      setError('Falha de conexão. Tente novamente.');
+      setLoading(false);
+    }
   };
 
   return (
@@ -73,10 +87,12 @@ export default function EntrarPage() {
               </div>
             )}
 
-            <button type="submit"
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold transition-all hover:brightness-105 active:scale-[0.98]"
+            <button type="submit" disabled={loading}
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
               style={{ background: 'var(--color-cobalt)', color: 'white', fontFamily: 'var(--font-heading, sans-serif)' }}>
-              Entrar <ArrowRight size={16} />
+              {loading
+                ? <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Entrando...</>
+                : <>Entrar <ArrowRight size={16} /></>}
             </button>
           </form>
 

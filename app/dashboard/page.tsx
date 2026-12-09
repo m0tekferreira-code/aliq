@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, Calculator, TrendingDown, TrendingUp, Minus, FileText, Clock } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 
-interface User { nome: string; razao_social: string; regime: string; uf: string; municipio: string; cnae: string; cnpj: string; }
+interface User { nome: string; razao_social: string | null; regime: string | null; uf: string | null; municipio: string | null; cnae: string | null; cnpj: string; }
 interface HistoryItem { id: string; date: string; faturamento: number; deltaPercent: number; deltaAbsolute: number; regime: string; }
 
 const REGIME_LABELS: Record<string, string> = {
@@ -18,10 +18,26 @@ export default function DashboardPage() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
 
   useEffect(() => {
-    const u = localStorage.getItem('aliq_user');
-    const h = localStorage.getItem('aliq_history');
-    if (u) setUser(JSON.parse(u));
-    if (h) setHistory(JSON.parse(h));
+    fetch('/api/me')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.user) setUser(d.user); })
+      .catch(() => void 0);
+
+    fetch('/api/calculations')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (d?.calculations) {
+          setHistory(d.calculations.map((c: Record<string, unknown>) => ({
+            id: String(c.id),
+            date: String(c.created_at),
+            faturamento: Number(c.faturamento),
+            deltaPercent: Number(c.delta_percent),
+            deltaAbsolute: Number(c.delta_absolute),
+            regime: String(c.regime),
+          })));
+        }
+      })
+      .catch(() => void 0);
   }, []);
 
   const lastCalc = history[0];
@@ -38,7 +54,7 @@ export default function DashboardPage() {
         </h1>
         {user && (
           <p className="text-sm mt-1" style={{ color: 'var(--color-muted)' }}>
-            {user.razao_social} · {REGIME_LABELS[user.regime]} · {user.uf}
+            {user.razao_social} · {REGIME_LABELS[user.regime ?? ''] ?? user.regime} · {user.uf}
           </p>
         )}
       </div>
@@ -69,7 +85,7 @@ export default function DashboardPage() {
         {[
           {
             label: 'Regime atual',
-            value: user ? REGIME_LABELS[user.regime] : '—',
+            value: user?.regime ? (REGIME_LABELS[user.regime] ?? user.regime) : '—',
             sub: user?.uf ?? '',
             color: 'var(--color-cobalt)',
             bg: 'var(--color-cobalt-light)',

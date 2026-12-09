@@ -24,14 +24,16 @@ export default function CalculadoraPage() {
   const [mixRatio, setMixRatio] = useState(50);
   const [result, setResult] = useState<CalculatorResult | null>(null);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const raw = localStorage.getItem('aliq_user');
-    if (raw) {
-      const u = JSON.parse(raw);
-      if (u.regime) setRegime(u.regime);
-      if (u.uf) setEstado(u.uf);
-    }
+    fetch('/api/me')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (d?.user?.regime) setRegime(d.user.regime);
+        if (d?.user?.uf) setEstado(d.user.uf);
+      })
+      .catch(() => void 0);
   }, []);
 
   const faturamentoNum = parseFloat(faturamento.replace(/\./g, '').replace(',', '.')) || 0;
@@ -47,19 +49,25 @@ export default function CalculadoraPage() {
     setSaved(false);
   };
 
-  const handleSave = () => {
-    if (!result) return;
-    const history = JSON.parse(localStorage.getItem('aliq_history') || '[]');
-    history.unshift({
-      id: Date.now().toString(),
-      date: new Date().toISOString(),
-      faturamento: result.faturamento,
-      deltaPercent: result.deltaPercent,
-      deltaAbsolute: result.deltaAbsolute,
-      regime,
-    });
-    localStorage.setItem('aliq_history', JSON.stringify(history.slice(0, 50)));
-    setSaved(true);
+  const handleSave = async () => {
+    if (!result || saving) return;
+    setSaving(true);
+    try {
+      const res = await fetch('/api/calculations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          faturamento: result.faturamento,
+          regime,
+          deltaPercent: result.deltaPercent,
+          deltaAbsolute: result.deltaAbsolute,
+          input: { operationType, estado, anexo, mixRatio: mixRatio / 100 },
+        }),
+      });
+      if (res.ok) setSaved(true);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const formatInput = (val: string) => {
@@ -282,7 +290,7 @@ export default function CalculadoraPage() {
                 </p>
               </div>
 
-              <button onClick={handleSave} disabled={saved}
+              <button onClick={handleSave} disabled={saved || saving}
                 className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-all disabled:opacity-60"
                 style={{
                   background: saved ? 'var(--color-success-bg)' : 'var(--color-surface-raised)',
@@ -290,7 +298,7 @@ export default function CalculadoraPage() {
                   border: `1px solid ${saved ? '#bbf7d0' : 'var(--color-line)'}`,
                 }}>
                 <Save size={15} />
-                {saved ? 'Salvo no histórico!' : 'Salvar no histórico'}
+                {saved ? 'Salvo no histórico!' : saving ? 'Salvando...' : 'Salvar no histórico'}
               </button>
             </>
           )}
