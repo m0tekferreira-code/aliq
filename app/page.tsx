@@ -242,13 +242,19 @@ export default function LandingPage() {
       </section>
 
       {/* Footer */}
-      <footer className="py-5 px-6 lg:px-10 flex flex-col lg:flex-row items-center justify-between gap-2 text-xs"
+      <footer className="py-5 px-6 lg:px-10 flex flex-col lg:flex-row items-center justify-between gap-3 text-xs"
         style={{ background: '#030f21', color: 'rgba(255,255,255,0.3)' }}>
         <span>
           <span className="font-bold" style={{ color: 'rgba(255,255,255,0.5)', fontFamily: 'var(--font-heading, sans-serif)' }}>Aliq</span>
           {' '}— Calculadora não oficial. Baseada nos repositórios públicos da Receita Federal (licença MIT).
         </span>
-        <span>Portaria Cotec 342 · 12 nov 2026</span>
+        <div className="flex items-center gap-4">
+          <Link href="/docs"      style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }} className="hover:text-white transition-colors">Docs</Link>
+          <Link href="/status"    style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }} className="hover:text-white transition-colors">Status</Link>
+          <Link href="/changelog" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }} className="hover:text-white transition-colors">Changelog</Link>
+          <span style={{ color: 'rgba(255,255,255,0.2)' }}>·</span>
+          <span>Portaria Cotec 342</span>
+        </div>
       </footer>
     </div>
   );
