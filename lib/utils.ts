@@ -39,18 +39,18 @@ export function isValidCNPJ(cnpj: string): boolean {
   if (digits.length !== 14) return false;
   if (/^(\d)\1+$/.test(digits)) return false;
 
-  const calc = (n: number) => {
+  // Pesos oficiais da Receita Federal (módulo 11)
+  const calcDigit = (len: number): number => {
+    const weights = len === 12
+      ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+      : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
     let sum = 0;
-    let weight = n - 7;
-    for (let i = n; i >= 1; i--) {
-      sum += parseInt(digits[n - i]) * weight++;
-      if (weight > 9) weight = 2;
-    }
-    const r = 11 - (sum % 11);
-    return r > 9 ? 0 : r;
+    for (let i = 0; i < len; i++) sum += parseInt(digits[i]) * weights[i];
+    const r = sum % 11;
+    return r < 2 ? 0 : 11 - r;
   };
 
-  return calc(12) === parseInt(digits[12]) && calc(13) === parseInt(digits[13]);
+  return calcDigit(12) === parseInt(digits[12]) && calcDigit(13) === parseInt(digits[13]);
 }
 
 export function formatLargeNumber(value: number): string {
