@@ -44,7 +44,7 @@ export async function getAdminSession(): Promise<Record<string, unknown> | null>
 }
 
 export function buildAuthCookie(token: string): string {
-  return `${COOKIE}=${token}; HttpOnly; Path=/; Max-Age=${MAX_AGE}; SameSite=Lax`;
+  return `${COOKIE}=${token}; HttpOnly; Path=/; Max-Age=${MAX_AGE}; SameSite=Lax; Secure`;
 }
 
 export function buildLogoutCookie(): string {

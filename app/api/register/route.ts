@@ -45,29 +45,46 @@ export async function POST(req: NextRequest) {
   const cnae          = str(body?.cnae, 300);
 
   try {
-    // Email already registered?
+    // Email already registered? (generic message to limit enumeration)
     const existing = await queryOne<{ id: string }>('SELECT id FROM app_users WHERE email = $1', [email]);
     if (existing) {
-      return NextResponse.json({ error: 'Este e-mail já está cadastrado. Faça login.' }, { status: 409 });
+      return NextResponse.json(
+        { error: 'Não foi possível concluir o cadastro. Verifique os dados ou faça login.' },
+        { status: 409 },
+      );
     }
 
-    // Upsert tenant by CNPJ (reuse if the company already exists → multi-user per tenant)
-    const tenant = await queryOne<{ id: string }>(
-      `INSERT INTO tenants (cnpj, razao_social, nome_fantasia, regime, uf, municipio, cnae)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       ON CONFLICT (cnpj) DO UPDATE SET
-         razao_social = COALESCE(EXCLUDED.razao_social, tenants.razao_social),
-         nome_fantasia = COALESCE(EXCLUDED.nome_fantasia, tenants.nome_fantasia),
-         regime = COALESCE(EXCLUDED.regime, tenants.regime),
-         uf = COALESCE(EXCLUDED.uf, tenants.uf),
-         municipio = COALESCE(EXCLUDED.municipio, tenants.municipio),
-         cnae = COALESCE(EXCLUDED.cnae, tenants.cnae)
-       RETURNING id`,
-      [cnpj, razao_social, nome_fantasia, regime, uf, municipio, cnae],
-    );
-    const tenantId = tenant!.id;
+    // SEG-001: do NOT auto-join an existing tenant by CNPJ. CNPJ is public, so
+    // reusing the tenant would let anyone register under another company's CNPJ
+    // and read/alter their data. The first registration for a CNPJ creates the
+    // company; further members must come through an invite flow (not self-signup).
+    const already = await queryOne<{ id: string }>('SELECT id FROM tenants WHERE cnpj = $1', [cnpj]);
+    if (already) {
+      return NextResponse.json(
+        { error: 'Esta empresa já possui uma conta. Peça um convite ao administrador da conta.' },
+        { status: 409 },
+      );
+    }
 
-    // Create the user
+    // Create the tenant (company). The unique constraint on cnpj also guards
+    // against a race between the check above and this insert.
+    let tenantId: string;
+    try {
+      const tenant = await queryOne<{ id: string }>(
+        `INSERT INTO tenants (cnpj, razao_social, nome_fantasia, regime, uf, municipio, cnae)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id`,
+        [cnpj, razao_social, nome_fantasia, regime, uf, municipio, cnae],
+      );
+      tenantId = tenant!.id;
+    } catch {
+      return NextResponse.json(
+        { error: 'Esta empresa já possui uma conta. Peça um convite ao administrador da conta.' },
+        { status: 409 },
+      );
+    }
+
+    // Create the owner user of this new tenant
     const user = await queryOne<{ id: string }>(
       `INSERT INTO app_users (tenant_id, email, nome, password_hash, role)
        VALUES ($1, $2, $3, $4, 'owner')
