@@ -47,7 +47,7 @@ function CadastroForm() {
     finally { setLoading(false); }
   };
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!company) return;
     if (senha.length < 6) { setError('A senha deve ter pelo menos 6 caracteres.'); return; }
@@ -63,6 +63,12 @@ function CadastroForm() {
       nome_fantasia: company.nome_fantasia,
     };
     localStorage.setItem('aliq_user', JSON.stringify(user));
+    // persist to server + fire webhooks (non-blocking)
+    fetch('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(user),
+    }).catch(() => void 0);
     router.push('/dashboard');
   };
 
