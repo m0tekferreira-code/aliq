@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
     dispatch('user.registered', { id: userId, tenant_id: tenantId, email, nome, cnpj, regime, uf })
       .catch(() => void 0);
 
-    const token = signSession({ uid: userId, tid: tenantId });
+    const token = signSession({ uid: userId, tid: tenantId, sv: 0 });
     return NextResponse.json(
       { ok: true, user: { nome, email, regime, uf } },
       { headers: { 'Set-Cookie': buildSessionCookie(token) } },

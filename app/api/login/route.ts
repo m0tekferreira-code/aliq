@@ -26,8 +26,8 @@ export async function POST(req: NextRequest) {
   }
 
   const user = await queryOne<{
-    id: string; tenant_id: string; nome: string; password_hash: string;
-  }>('SELECT id, tenant_id, nome, password_hash FROM app_users WHERE email = $1', [email]);
+    id: string; tenant_id: string; nome: string; password_hash: string; session_version: number;
+  }>('SELECT id, tenant_id, nome, password_hash, session_version FROM app_users WHERE email = $1', [email]);
 
   // Same generic message whether the email exists or the password is wrong
   // (avoids user enumeration). verifyPassword is still run on a dummy hash to
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
 
   rateLimitReset(key);
 
-  const token = signSession({ uid: user.id, tid: user.tenant_id });
+  const token = signSession({ uid: user.id, tid: user.tenant_id, sv: Number(user.session_version) });
   return NextResponse.json(
     { ok: true, user: { nome: user.nome } },
     { headers: { 'Set-Cookie': buildSessionCookie(token) } },

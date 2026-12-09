@@ -1,5 +1,6 @@
 import { randomBytes, scryptSync, timingSafeEqual, createHmac } from 'crypto';
 import { cookies } from 'next/headers';
+import { queryOne } from './db';
 
 const COOKIE = 'aliq_session';
 const MAX_AGE = 30 * 24 * 60 * 60; // 30 days (seconds)
@@ -33,7 +34,9 @@ export function verifyPassword(password: string, stored: string): boolean {
 
 // ── Session token (signed, stateless) ────────────────────────────────────────
 
-export interface Session { uid: string; tid: string; }
+// `sv` = session_version — lets us revoke a token (logout, password change)
+// by bumping the user's session_version in the DB.
+export interface Session { uid: string; tid: string; sv: number; }
 
 export function signSession(payload: Session): string {
   const data = Buffer.from(JSON.stringify({ ...payload, iat: Date.now() })).toString('base64url');
@@ -51,19 +54,41 @@ export function verifySession(token: string): Session | null {
     if (!timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
     const p = JSON.parse(Buffer.from(data, 'base64url').toString());
     if (Date.now() - p.iat > MAX_AGE * 1000) return null;
-    if (!p.uid || !p.tid) return null;
-    return { uid: p.uid, tid: p.tid };
+    if (!p.uid || !p.tid || typeof p.sv !== 'number') return null;
+    return { uid: p.uid, tid: p.tid, sv: p.sv };
   } catch {
     return null;
   }
 }
 
-/** Reads and verifies the session cookie. Returns null if absent/invalid. */
+/** Reads and verifies the session cookie (signature only). Null if absent/invalid. */
 export async function getSession(): Promise<Session | null> {
   const store = await cookies();
   const token = store.get(COOKIE)?.value;
   if (!token) return null;
   return verifySession(token);
+}
+
+export interface AuthedUser { uid: string; tid: string; nome: string; email: string; role: string; }
+
+/**
+ * Full authentication check for data routes. Verifies the cookie signature AND
+ * confirms against the DB that the user still exists, still belongs to the
+ * tenant, and the token's session_version matches (revocation). Returns the
+ * user, or null if the session is invalid/revoked.
+ */
+export async function requireUser(): Promise<AuthedUser | null> {
+  const s = await getSession();
+  if (!s) return null;
+  const row = await queryOne<{
+    id: string; tenant_id: string; nome: string; email: string; role: string; session_version: number;
+  }>(
+    'SELECT id, tenant_id, nome, email, role, session_version FROM app_users WHERE id = $1 AND tenant_id = $2',
+    [s.uid, s.tid],
+  );
+  if (!row) return null;                                   // user removed
+  if (Number(row.session_version) !== Number(s.sv)) return null; // token revoked
+  return { uid: row.id, tid: row.tenant_id, nome: row.nome, email: row.email, role: row.role };
 }
 
 export function buildSessionCookie(token: string): string {
