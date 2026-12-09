@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/admin-auth';
 import { query } from '@/lib/db';
+import { assertPublicUrl } from '@/lib/ssrf';
 
 export async function GET() {
   const session = await getAdminSession();
@@ -28,6 +29,13 @@ export async function POST(req: NextRequest) {
   if (!body?.url) return NextResponse.json({ error: 'URL é obrigatória' }, { status: 400 });
 
   const { url, events = ['*'], secret, description } = body;
+
+  // SSRF guard: reject internal/loopback targets at creation time
+  try {
+    await assertPublicUrl(url);
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : 'URL inválida' }, { status: 400 });
+  }
 
   const rows = await query<{ id: string }>(
     `INSERT INTO webhooks (url, events, secret, description)

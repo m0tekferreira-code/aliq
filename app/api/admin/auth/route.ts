@@ -1,8 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { signToken, buildAuthCookie, buildLogoutCookie } from '@/lib/admin-auth';
+import { rateLimit, rateLimitReset, clientIp } from '@/lib/rate-limit';
+
+// Max 5 attempts per 15 minutes per IP (brute-force protection)
+const MAX_ATTEMPTS = 5;
+const WINDOW_MS     = 15 * 60 * 1000;
 
 export async function POST(req: NextRequest) {
+  const ip  = clientIp(req);
+  const key = `admin-login:${ip}`;
+
+  const rl = rateLimit(key, MAX_ATTEMPTS, WINDOW_MS);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Muitas tentativas. Tente novamente em ${Math.ceil(rl.retryAfter / 60)} minuto(s).` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfter) } },
+    );
+  }
+
   const body = await req.json().catch(() => null);
   const password = body?.password ?? '';
 
@@ -23,6 +39,9 @@ export async function POST(req: NextRequest) {
   if (!valid) {
     return NextResponse.json({ error: 'Senha incorreta' }, { status: 401 });
   }
+
+  // successful login — clear the attempt counter
+  rateLimitReset(key);
 
   const token = signToken({ role: 'admin' });
   return NextResponse.json({ ok: true }, {

@@ -1,5 +1,6 @@
 import { createHmac } from 'crypto';
 import { query } from './db';
+import { assertPublicUrl } from './ssrf';
 
 interface WebhookRow {
   id: string;
@@ -45,11 +46,13 @@ async function deliverOne(hook: WebhookRow, event: string, payload: string): Pro
   let errorMsg: string | null   = null;
 
   try {
+    await assertPublicUrl(hook.url); // SSRF guard: refuse internal targets
     const res = await fetch(hook.url, {
-      method:  'POST',
+      method:   'POST',
       headers,
-      body:    payload,
-      signal:  AbortSignal.timeout(10_000),
+      body:     payload,
+      redirect: 'manual', // don't follow redirects into internal hosts
+      signal:   AbortSignal.timeout(10_000),
     });
     statusCode = res.status;
   } catch (e) {

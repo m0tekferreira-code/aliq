@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/admin-auth';
 import { query, queryOne } from '@/lib/db';
+import { assertPublicUrl } from '@/lib/ssrf';
 import { createHmac } from 'crypto';
 
 export async function DELETE(
@@ -70,8 +71,10 @@ export async function POST(
   let responseBody              = '';
 
   try {
+    await assertPublicUrl(hook.url); // SSRF guard
     const res = await fetch(hook.url, {
       method: 'POST', headers, body: payload,
+      redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
     });
     statusCode  = res.status;

@@ -5,7 +5,13 @@ const COOKIE = 'aliq_admin';
 const MAX_AGE = 7 * 24 * 60 * 60; // 7 days in seconds
 
 function secret(): string {
-  return process.env.ADMIN_SECRET ?? 'aliq-admin-dev-secret-change-me';
+  const s = process.env.ADMIN_SECRET;
+  // Fail closed: never fall back to a known value. Since this repo is public,
+  // a hardcoded fallback would let anyone forge admin session cookies.
+  if (!s || s.length < 16) {
+    throw new Error('ADMIN_SECRET não configurado (mínimo 16 caracteres)');
+  }
+  return s;
 }
 
 export function signToken(payload: Record<string, unknown>): string {
