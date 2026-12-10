@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { TrendingUp, TrendingDown, Minus, Info, Save, ChevronDown } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, Info, Save, ChevronDown, CalendarDays } from 'lucide-react';
 import { formatCurrency, formatPercent } from '@/lib/utils';
 import { calculate, ESTADOS, type CalculatorInput, type CalculatorResult, type Regime, type Anexo } from '@/lib/calculators';
 
@@ -81,6 +81,13 @@ export default function CalculadoraPage() {
   const DeltaIcon = delta > 0 ? TrendingUp : delta < 0 ? TrendingDown : Minus;
   const deltaColor = delta > 0 ? 'var(--color-danger)' : delta < 0 ? 'var(--color-success)' : 'var(--color-muted)';
   const deltaBg = delta > 0 ? 'var(--color-danger-bg)' : delta < 0 ? 'var(--color-success-bg)' : 'var(--color-cobalt-light)';
+
+  // Month-by-month: Brazilian taxes are paid monthly. These notes explain the
+  // due dates per scenario (regime-aware for "hoje").
+  const isSimplesLike = regime === 'simples' || regime === 'mei';
+  const vencimentoHoje = isSimplesLike
+    ? 'Guia única (DAS) — vence todo dia 20 do mês seguinte.'
+    : 'PIS/COFINS vencem dia 25; ICMS conforme o seu estado (em geral entre os dias 10 e 20); ISS conforme o seu município (em geral dia 10) — sempre no mês seguinte.';
 
   return (
     <div className="px-5 lg:px-8 py-6 max-w-5xl mx-auto">
@@ -236,6 +243,7 @@ export default function CalculadoraPage() {
                   </p>
                   <p className="text-sm mt-0.5 font-semibold" style={{ color: deltaColor }}>
                     {delta > 0 ? '+' : ''}{formatCurrency(result.deltaAbsolute)} / ano
+                    <span className="font-normal"> · {delta > 0 ? '+' : ''}{formatCurrency(result.deltaAbsolute / 12)} / mês</span>
                   </p>
                 </div>
                 <div className="w-14 h-14 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: 'white' }}>
@@ -253,9 +261,14 @@ export default function CalculadoraPage() {
                   style={{ background: 'white', border: '1px solid var(--color-line)', boxShadow: '0 1px 4px rgba(7,29,63,0.05)' }}>
                   <div className="flex items-center justify-between px-5 py-3.5" style={{ borderBottom: '1px solid var(--color-line)' }}>
                     <span className="text-sm font-bold" style={{ fontFamily: 'var(--font-heading, sans-serif)', color: accent }}>{label}</span>
-                    <span className="text-sm font-black" style={{ fontFamily: 'var(--font-mono, monospace)', color: 'var(--color-ink)' }}>
-                      {formatCurrency(item.total)}
-                    </span>
+                    <div style={{ textAlign: 'right' }}>
+                      <div className="text-sm font-black" style={{ fontFamily: 'var(--font-mono, monospace)', color: 'var(--color-ink)' }}>
+                        {formatCurrency(item.total)}<span className="font-normal text-xs" style={{ color: 'var(--color-muted)' }}> /ano</span>
+                      </div>
+                      <div className="text-xs font-bold" style={{ fontFamily: 'var(--font-mono, monospace)', color: accent }}>
+                        {formatCurrency(item.total / 12)}<span className="font-normal" style={{ color: 'var(--color-muted)' }}> /mês</span>
+                      </div>
+                    </div>
                   </div>
                   <div className="px-5 py-3 grid grid-cols-2 gap-x-6 gap-y-2">
                     {[
@@ -280,6 +293,46 @@ export default function CalculadoraPage() {
                   </div>
                 </div>
               ))}
+
+              {/* ── Pagamento mês a mês ─────────────────────────────────────── */}
+              <div className="rounded-2xl overflow-hidden"
+                style={{ background: 'white', border: '1px solid var(--color-line)', boxShadow: '0 1px 4px rgba(7,29,63,0.05)' }}>
+                <div className="flex items-center gap-2 px-5 py-3.5" style={{ borderBottom: '1px solid var(--color-line)' }}>
+                  <CalendarDays size={15} style={{ color: 'var(--color-cobalt)' }} />
+                  <span className="text-sm font-bold" style={{ fontFamily: 'var(--font-heading, sans-serif)' }}>Pagamento mês a mês</span>
+                </div>
+                <div className="px-5 py-4">
+                  <p className="text-xs mb-3" style={{ color: 'var(--color-muted)', lineHeight: 1.6 }}>
+                    No Brasil os tributos sobre o faturamento são apurados e pagos <strong>todo mês</strong>.
+                    Os valores abaixo consideram seu faturamento anual dividido igualmente pelos 12 meses —
+                    na prática, cada mês varia conforme o faturamento daquele mês.
+                  </p>
+
+                  {[
+                    { label: 'Hoje', monthly: result.current.total / 12, accent: 'var(--color-muted)', note: vencimentoHoje },
+                    { label: 'Transição 2027', monthly: result.transition2027.total / 12, accent: 'var(--color-gold-hover, #e09418)',
+                      note: 'Começam a CBS (no lugar de PIS/COFINS) e a IBS (no lugar de ICMS/ISS), recolhidas todo mês, enquanto os tributos antigos caem gradualmente até 2033.' },
+                    { label: 'Reforma plena 2033', monthly: result.reform2033.total / 12, accent: 'var(--color-cobalt)',
+                      note: 'Apenas CBS + IBS, em guia mensal (recolhimento previsto até o dia 20 do mês seguinte).' },
+                  ].map((row) => (
+                    <div key={row.label} className="flex items-start gap-3 py-3" style={{ borderTop: '1px dashed var(--color-line)' }}>
+                      <div style={{ minWidth: 112, flexShrink: 0 }}>
+                        <p className="text-xs font-bold mb-0.5" style={{ color: row.accent, fontFamily: 'var(--font-heading, sans-serif)' }}>{row.label}</p>
+                        <p className="text-sm font-black" style={{ fontFamily: 'var(--font-mono, monospace)', color: 'var(--color-ink)' }}>
+                          {formatCurrency(row.monthly)}
+                          <span className="text-xs font-normal" style={{ color: 'var(--color-muted)' }}>/mês</span>
+                        </p>
+                      </div>
+                      <p className="text-xs flex-1" style={{ color: 'var(--color-muted)', lineHeight: 1.5, marginTop: 1 }}>{row.note}</p>
+                    </div>
+                  ))}
+
+                  <p className="text-xs mt-3 pt-3" style={{ color: 'var(--color-subtle)', borderTop: '1px solid var(--color-line)', lineHeight: 1.5 }}>
+                    As datas de vencimento são as usuais e podem variar por estado, município e regime.
+                    No Simples e no MEI, tudo é recolhido em uma guia única (DAS).
+                  </p>
+                </div>
+              </div>
 
               {/* Disclaimer + save */}
               <div className="flex items-start gap-3 p-4 rounded-xl" style={{ background: 'var(--color-cobalt-light)' }}>
